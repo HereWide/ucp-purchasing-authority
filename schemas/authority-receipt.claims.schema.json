@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/schemas/purchasing-authority/receipt-claims.json",
+  "title": "Authority receipt claims (JWS payload)",
+  "description": "Protected header: {\"alg\":\"EdDSA\",\"kid\":\"...\",\"typ\":\"purchasing-authority+jwt\"}. A valid signature alone never authorises commitment: the supplier MUST perform live verification.",
+  "type": "object",
+  "required": ["iss", "aud", "sub", "checkout_id", "terms_sha256", "currency", "amount_minor", "reservation_id", "iat", "exp", "jti"],
+  "properties": {
+    "iss": { "type": "string", "format": "uri" },
+    "aud": { "type": "string", "minLength": 1, "description": "The one supplier this receipt is valid at." },
+    "sub": { "type": "string", "minLength": 8, "description": "Pairwise requester identifier, different for every supplier." },
+    "org": { "type": "string", "description": "Optional pairwise organisation identifier." },
+    "checkout_id": { "type": "string", "minLength": 1 },
+    "terms_sha256": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$" },
+    "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+    "amount_minor": { "type": "integer", "minimum": 1 },
+    "reservation_id": { "type": "string", "minLength": 1 },
+    "policy_version": { "type": "integer", "minimum": 1 },
+    "approval_id": { "type": ["string", "null"] },
+    "iat": { "type": "integer" },
+    "exp": { "type": "integer", "description": "At most 300 seconds after iat, and never after the reservation expires." },
+    "jti": { "type": "string", "minLength": 16, "description": "Single use." }
+  }
+}

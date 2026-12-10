@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/schemas/purchasing-authority/verify-request.json",
+  "title": "Live verification request (supplier to authority service)",
+  "type": "object",
+  "required": ["receipt", "merchant", "terms_sha256"],
+  "additionalProperties": false,
+  "properties": {
+    "receipt": { "type": "string", "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$", "maxLength": 4096 },
+    "merchant": { "type": "string", "minLength": 1, "maxLength": 300, "description": "Must equal the receipt's aud." },
+    "terms_sha256": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$", "description": "Computed by the supplier from the terms it is about to commit to." }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/schemas/purchasing-authority/error.json",
+  "title": "Refusal",
+  "type": "object",
+  "required": ["verified", "reason"],
+  "additionalProperties": false,
+  "properties": {
+    "verified": { "const": false },
+    "reason": { "enum": ["budget_exhausted", "idempotency_conflict", "invalid_signature", "wrong_audience", "terms_mismatch", "receipt_expired", "receipt_withdrawn", "replayed", "agent_revoked", "not_held", "amount_exceeds_authority", "currency_not_allowed", "unknown_reservation"] },
+    "fix": { "type": "string", "description": "A human-readable suggested action." }
+  }
+}

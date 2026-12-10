@@ -1,0 +1,15 @@
+{
+  "iss": "https://authority.example",
+  "aud": "av-hire.example",
+  "sub": "Qm9yZWQtYnktZGVmYXVsdC1waXJ3aXNl",
+  "checkout_id": "chk_4471",
+  "terms_sha256": "0aBx4mH3H2l2bVqWQ0kS8Qx8c8pD0fJYqW1d8wJ0Z2s",
+  "currency": "GBP",
+  "amount_minor": 700000,
+  "reservation_id": "rsv_6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f",
+  "policy_version": 3,
+  "approval_id": null,
+  "iat": 1797588000,
+  "exp": 1797588300,
+  "jti": "9b2f7e4c-1d3a-4f5b-8c6d-7e8f9a0b1c2d"
+}

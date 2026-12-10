@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/schemas/purchasing-authority/ucp-checkout-extension.json",
+  "title": "Experimental UCP checkout extension: purchasing authority (vendor namespace placeholder)",
+  "description": "NOT an approved UCP capability. Extends dev.ucp.shopping.checkout. The complete_checkout request carries the receipt; the business verifies it live before committing, and answers requires_escalation when it is missing or refused.",
+  "type": "object",
+  "properties": {
+    "purchasing_authority": {
+      "type": "object",
+      "required": ["receipt"],
+      "additionalProperties": false,
+      "properties": { "receipt": { "type": "string", "maxLength": 4096 } }
+    }
+  },
+  "$defs": {
+    "capability_config": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "required": { "type": "boolean", "default": false },
+        "accepted_issuers": { "type": "array", "items": { "type": "string", "format": "uri" }, "maxItems": 50 }
+      }
+    }
+  }
+}

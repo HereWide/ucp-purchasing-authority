@@ -1,0 +1,175 @@
+# Portable organisational purchasing authority for agentic commerce
+
+**Status:** experimental draft (0.1, 10 December 2026). This is **not** an approved UCP capability. The extension name below uses a vendor namespace that is a placeholder (`com.example.purchasing_authority`). Final naming and the hosting of the schema follow UCP's namespace authority rules.
+
+## 1. Problem
+
+An agent may be technically able to complete a checkout without having authority to commit its organisation's money. The B2B Procurement charter (ucp#947, Phase 2) names "approval status and authorization challenges while approval authority remains with authorized humans and enterprise systems". UCP today has no portable way to answer the supplier's question: *did this organisation authorise this commitment, on these terms, now?*
+
+Discussion ucp#563 identifies the failure mode that per-checkout policy checks cannot prevent. Several agents of one organisation each pass the spend policy, concurrently, and together exceed the shared budget.
+
+## 2. What exists, and how this complements it
+
+| Existing | Covers | Does not cover |
+|---|---|---|
+| UCP checkout `requires_escalation` / buyer review with `continue_url` | Pausing a checkout for a human | Organisation-wide budgets; proof for the supplier |
+| UCP identity linking | Who the buyer is at the supplier | Whether the organisation authorised this amount |
+| AP2 mandates (`dev.ucp.common.payment.ap2_mandate`) | The user's intent and the payment instrument | Shared organisational budgets, multi-agent concurrency, approval chains |
+| ucp#417 accountability receipts; #1163 purchase attribution | After-the-fact evidence | Atomic budget holds before commitment |
+| Procurement and ERP approval systems | Policy, approvals and budgets inside the buying organisation | A portable, verifiable statement that suppliers' agents can check |
+
+This draft adds one thing: a **reservation-backed authority receipt**, verified **live** by the supplier before any irreversible step. The buying organisation (or its procurement system) remains the authority over its own policies. The protocol only lets that authority travel with the checkout, and be enforced consistently across independent suppliers.
+
+## 3. Roles
+
+- **Buying organisation:** owns budgets, policies and approvals, and may run them in its own procurement or ERP system.
+- **Authority service:** acts for the buying organisation. It holds budget reservations, issues receipts and answers live verification. It can be the organisation's procurement system, a gateway, or a provider acting for it.
+- **Agent:** requests authority before completing a checkout.
+- **Supplier (business):** verifies the receipt live before committing.
+
+## 4. Behaviour
+
+### 4.1 Reservation lifecycle
+
+```
+            reserve (atomic)                commit(actual <= held)
+   (none) ─────────────────▶  held ──────────────────────────────▶ committed
+                                │  ╲ release / failed
+                                │   ╲─────────────────────────────▶ released
+                                │  expiry (worker, exactly once)
+                                ├───────────────────────────────▶ expired
+                                │  ambiguous outcome (timeout after the supplier was asked to commit)
+                                └───────────────────────────────▶ uncertain ──reconcile (a person)──▶ committed | released
+```
+
+The reservation follows these requirements:
+
+- **Atomicity (MUST):** for every budget, `held + committed <= limit` at all times, including under any number of concurrent requests. The reference implementation locks the budget row and backs the invariant with a database CHECK constraint.
+- **Idempotency (MUST):** a request is identified by (requester, idempotency key). Repeating it with the same fingerprint (budget, supplier, terms hash) returns the same reservation. Repeating it with a different fingerprint is refused with `idempotency_conflict`.
+- **Expiry (MUST):** holds expire. Expiry releases each hold exactly once, even with many workers.
+- **Ambiguity (MUST NOT retry):** if the agent cannot know whether the supplier committed, the reservation becomes `uncertain`. The amount stays held. It is never retried automatically. A person reconciles it with evidence from the supplier.
+- **Partial commitment:** committing less than held releases the remainder. Committing more than held is refused (`amount_exceeds_authority`).
+
+### 4.2 Material terms and their hash
+
+The *material terms* are the currency, the total amount, the line items, delivery, and tax. They are hashed as `base64url(SHA-256(JCS(terms)))`, where JCS is RFC 8785. All money values are integers in minor units; floating-point numbers are refused. The buyer and the supplier compute the hash independently from the terms they each hold.
+
+Any change to the material terms creates a new terms version and withdraws every outstanding receipt. If the change increases the amount, the budget must be re-checked, and approval must be obtained again when policy requires it.
+
+### 4.3 Authority receipt
+
+A compact JWS (RFC 7515), with:
+
+- header `{"alg":"EdDSA","kid":…,"typ":"purchasing-authority+jwt"}`, signed with Ed25519 (RFC 8032, RFC 8037);
+- public keys at the authority service's JWKS URL.
+
+Claims (`schemas/authority-receipt.claims.schema.json`):
+
+| Claim | Meaning |
+|---|---|
+| `iss` | The authority service |
+| `aud` | The supplier's identifier. A receipt is valid at one supplier only |
+| `sub` | The requester (agent or person), as a **pairwise** identifier per supplier |
+| `org` (optional) | The organisation, pairwise per supplier |
+| `checkout_id` | The supplier's checkout session |
+| `terms_sha256` | Hash of the material terms (§4.2) |
+| `currency`, `amount_minor` | The authorised total |
+| `reservation_id` | Opaque reference used in live verification |
+| `policy_version`, `approval_id` (optional) | Which policy and which approval applied |
+| `iat`, `exp`, `jti` | Lifetime of at most 5 minutes and never beyond the reservation's own expiry; `jti` is single use |
+
+**Data minimisation (MUST):** a receipt discloses no budget amounts, policy contents, employee identities or internal identifiers.
+
+### 4.4 Live verification (the normative part)
+
+Immediately before any irreversible step (charging, accepting a purchase order, dispatching), the supplier **MUST**:
+
+1. Check the signature against the published key, with `alg` pinned to `EdDSA`, `typ` checked, and `iss`, `aud` and `exp` validated with at most 5 s of clock tolerance.
+2. Compare `terms_sha256` with the hash of the terms it is about to commit to.
+3. Call the authority service's live verification endpoint (`schemas/verify.request.schema.json`). In one transaction, the service:
+   - checks that the receipt has not been consumed (`replayed`), withdrawn or expired;
+   - checks that the audience matches;
+   - checks that the reservation is still `held` and unexpired;
+   - checks that the terms version is unchanged;
+   - checks that the requester is still authorised (`agent_revoked` otherwise);
+   - only then consumes the `jti`.
+4. Proceed only on success. On any refusal, it MUST NOT commit.
+
+A valid signature alone is **never** sufficient. It proves that a receipt was issued, not that the authority still exists. Offline, signature-only acceptance is out of scope and unsafe.
+
+After the supplier's outcome is known, the agent reports `committed` (with the actual amount), `failed` (which releases the hold) or `uncertain`.
+
+### 4.5 Revocation
+
+Revoking a requester is a single transaction. It:
+
+- marks the requester revoked;
+- withdraws unconsumed receipts;
+- releases holds that no supplier has verified;
+- marks verified holds `uncertain`, because a supplier may already have committed.
+
+The next request or verification fails closed. Nothing is cached, so there is no propagation delay to wait out. Revocation cannot undo an external transaction a supplier has already committed; refunds and cancellations are between the organisation and the supplier.
+
+### 4.6 Binding to UCP checkout (experimental extension)
+
+A business that accepts or requires authority declares the capability, extending `dev.ucp.shopping.checkout`:
+
+```json
+"com.example.purchasing_authority": [{
+  "version": "2026-12-10",
+  "extends": "dev.ucp.shopping.checkout",
+  "spec": "https://example.com/specs/purchasing-authority",
+  "schema": "https://example.com/schemas/purchasing-authority.json",
+  "config": { "required": true, "accepted_issuers": ["https://authority.example"] }
+}]
+```
+
+The binding works as follows:
+
+- **Complete request:** carries `purchasing_authority: { "receipt": "<JWS>" }`.
+- **Receipt missing, or refused:** the business responds with the checkout in `requires_escalation`, with a message whose code is the refusal reason (for example `approval_pending` or `budget_exhausted`), and a `continue_url` to the buying organisation's approval page when the issuer supplies one.
+- **Receipt verified:** the business completes the checkout as usual and reports order events as usual.
+
+## 5. Failure cases (stable reason codes)
+
+| Reason | HTTP | Meaning | Supplier action |
+|---|---|---|---|
+| `budget_exhausted` | 409 | Not enough budget at reservation | Do not commit; escalate |
+| `idempotency_conflict` | 409 | Same key, different request | Fix the client |
+| `invalid_signature` | 403 | Bad signature, wrong `alg`/`typ`, or unknown key | Do not commit |
+| `wrong_audience` | 403 | The receipt was issued for another supplier | Do not commit |
+| `terms_mismatch` | 409 | The terms differ from those authorised | Ask for re-authorisation |
+| `receipt_expired` | 410 | Past `exp` | Ask for a new receipt |
+| `receipt_withdrawn` | 410 | The terms changed, or the authority was revoked | Ask for a new receipt |
+| `replayed` | 410 | Already used | Do not commit a second time |
+| `agent_revoked` | 403 | The requester's authority was revoked | Do not commit |
+| `not_held` | 409 | The reservation was released, expired or committed | Do not commit |
+| `amount_exceeds_authority` | 409 | The committed amount is above the held amount | Fix the amount |
+
+## 6. Security considerations
+
+The draft defends against the following threats:
+
+- **Double spending:** prevented by atomic reservation against a shared budget, with the invariant enforced in storage.
+- **Duplicate orders:** blocked by idempotency keys, a single-use `jti`, and idempotent commit for the same amount.
+- **Replay:** blocked by the single-use `jti` under a row lock, short lifetimes and audience binding.
+- **Forgery:** Ed25519 keys stay with the authority service, and the algorithm is pinned. The live check fails for a forged receipt, because no matching held reservation exists.
+- **Revocation races:** revocation and reservation take conflicting locks on the requester. Verification checks requester status in the same transaction that consumes the receipt.
+- **Changed quotes:** the terms hash binds the receipt, and any change withdraws outstanding receipts.
+- **Malicious supplier responses:** a supplier can only consume a receipt it was given. It cannot commit or release reservations. Ambiguous outcomes are reconciled by people, never retried.
+
+The draft has known limits:
+
+- A leaked receipt can be used by whoever holds it, within its lifetime, at the named supplier only. Mitigations are the 5-minute lifetime and audience binding. Sender-constraining with DPoP (RFC 9449) is a candidate for a later version.
+- Supplier identity is the identifier the supplier publishes. Binding it to the supplier's UCP profile keys is future work.
+
+## 7. Privacy considerations
+
+Receipts carry pairwise identifiers and no budgets, policies or personal data. Verification responses return only the reservation reference, the amount and the currency. Suppliers learn that an organisation authorised a specific commitment, and nothing about its other spending.
+
+## 8. Open questions for the council
+
+1. Where does this belong: in the B2B Procurement TC, as a common capability usable by Local Services (equipment hire), or in the proposed incubator (ucp#1192)?
+2. Should verification also be offered as an MCP or A2A binding, beyond REST?
+3. How should the receipt relate to AP2 mandates when both are present: should one reference the other?
+4. Should suppliers be able to discover the authority service from the platform profile, rather than from the receipt issuer?

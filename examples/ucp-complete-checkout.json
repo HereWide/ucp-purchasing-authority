@@ -1,0 +1,5 @@
+{
+  "_comment": "POST /checkout-sessions/{id}/complete with the experimental extension field. Other fields follow UCP 2026-08-25.",
+  "payment": { "instruments": [] },
+  "purchasing_authority": { "receipt": "<compact JWS>" }
+}

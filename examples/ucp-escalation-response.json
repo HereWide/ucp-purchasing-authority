@@ -1,0 +1,7 @@
+{
+  "_comment": "Business response when the receipt is missing or refused: the checkout stays open, waiting for the buying organisation.",
+  "id": "chk_4471",
+  "status": "requires_escalation",
+  "messages": [{ "type": "error", "code": "approval_pending", "content": "Purchasing authority from the buying organisation is required before this order can be placed.", "severity": "requires_buyer_review" }],
+  "continue_url": "https://authority.example/approvals/rsv_6f1d2c3b"
+}

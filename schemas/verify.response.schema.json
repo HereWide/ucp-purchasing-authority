@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/schemas/purchasing-authority/verify-response.json",
+  "title": "Live verification response",
+  "oneOf": [
+    {
+      "type": "object", "required": ["verified", "reservation_id", "currency", "amount_minor"], "additionalProperties": false,
+      "properties": { "verified": { "const": true }, "reservation_id": { "type": "string" }, "currency": { "type": "string", "pattern": "^[A-Z]{3}$" }, "amount_minor": { "type": "integer", "minimum": 1 } }
+    },
+    { "$ref": "error.schema.json" }
+  ]
+}
