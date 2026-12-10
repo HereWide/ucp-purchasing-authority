@@ -18,6 +18,23 @@ Discussion ucp#563 identifies the failure mode that per-checkout policy checks c
 | ucp#417 accountability receipts; #1163 purchase attribution | After-the-fact evidence | Atomic budget holds before commitment |
 | Procurement and ERP approval systems | Policy, approvals and budgets inside the buying organisation | A portable, verifiable statement that suppliers' agents can check |
 
+### 2.1 Prior discussion this builds on (ucp discussion #563, read 10 December 2026)
+
+- **amitpaz1, `agentgate-ucp`** (MIT): a buyer-side MCP proxy. It parks over-policy purchases for out-of-band approval, replays with the original idempotency key, and keeps hash-chained evidence.
+- **fablerlabs:** expiry must be a terminal state distinct from denial, plus `superseded`. Approval should be bound to a request digest.
+- **westonale (Boson):** gate the money after checkout with non-custodial escrow until delivery.
+- **omonzanel (Credian):** separation of duties. The requester can never approve its own request, and the approval is bound to the operator, policy version, total, currency, payee, expiry and digest.
+- **domondi1:** per-checkout policy lets concurrent purchases together exceed a budget. Make the policy check an **atomic reservation**, held while parked for approval, then settled to the merchant's authoritative total or released.
+
+This draft does not claim the reservation idea as new. It contributes:
+
+1. a precise, testable definition of that reservation, covering its lifecycle, idempotency, expiry, ambiguity and reconciliation;
+2. a portable receipt bound to the terms, which a supplier can verify live (§4.3–4.4), so that buyer-side and supplier-side enforcement compose;
+3. JSON schemas;
+4. a small reference implementation with reproducible concurrency, replay and revocation tests.
+
+It adopts the separation-of-duties and digest-binding points above, and treats `expired` as distinct from refusal.
+
 This draft adds one thing: a **reservation-backed authority receipt**, verified **live** by the supplier before any irreversible step. The buying organisation (or its procurement system) remains the authority over its own policies. The protocol only lets that authority travel with the checkout, and be enforced consistently across independent suppliers.
 
 ## 3. Roles
@@ -110,6 +127,23 @@ Revoking a requester is a single transaction. It:
 
 The next request or verification fails closed. Nothing is cached, so there is no propagation delay to wait out. Revocation cannot undo an external transaction a supplier has already committed; refunds and cancellations are between the organisation and the supplier.
 
+### 4.5a Buyer-side and supplier-side responsibilities
+
+| Responsibility | Buyer side (agent, its gateway or its procurement system) | Supplier side (business) |
+|---|---|---|
+| Evaluate the organisation's policy | MUST, before asking any supplier to commit | Never sees the policy |
+| Reserve against the shared budget | MUST, atomically (§4.1) | Not involved |
+| Obtain human approval when policy requires it | MUST; the requester cannot approve its own request | MAY signal `requires_escalation` |
+| Carry the receipt with `complete_checkout` | SHOULD, when the supplier declares the extension | MUST verify it live when the extension is `required` |
+| Report the outcome (`committed`, `failed`, `uncertain`) | MUST; never retry an uncertain outcome automatically | SHOULD expose order status so the buyer can reconcile |
+
+**Two enforcement modes** follow from this table:
+
+- **Supplier-verified:** both sides take part, so a forged, replayed or out-of-date authority is refused at the point of commitment.
+- **Buyer-enforced:** only the buyer side takes part, for example when buying from a supplier that does not support the extension. Concurrent overspend is still prevented, because the reservation happens before the agent commits. Nothing, however, stops an agent that bypasses its own gate. Card or escrow controls can complement this mode.
+
+Implementations SHOULD record which mode applied to each commitment.
+
 ### 4.6 Binding to UCP checkout (experimental extension)
 
 A business that accepts or requires authority declares the capability, extending `dev.ucp.shopping.checkout`:
@@ -173,3 +207,5 @@ Receipts carry pairwise identifiers and no budgets, policies or personal data. V
 2. Should verification also be offered as an MCP or A2A binding, beyond REST?
 3. How should the receipt relate to AP2 mandates when both are present: should one reference the other?
 4. Should suppliers be able to discover the authority service from the platform profile, rather than from the receipt issuer?
+5. Should `superseded` (a requester withdrawing a stale request) be a terminal state alongside `expired` and `released`? This was raised in #563.
+6. Should an out-of-band escalation delivery hint (a webhook or callback) accompany `continue_url` for unattended agents, as #563 proposes?
