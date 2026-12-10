@@ -11,3 +11,7 @@ Nothing in this repository has been published. Each item below needs the copyrig
 - [ ] **Credit:** decide whether to credit public GitHub handles from ucp discussion #563 by name in `SPEC.md` §2.1.
 - [ ] **Clean checkout test:** run `npm install && npm test` in a fresh clone on a second machine, and record the results in `docs/BENCHMARK.md`.
 - [ ] **Sensitive-data scan:** last run on 10 December 2026, with no matches for company names, personal data, local paths or secrets. Run it again just before publishing.
+
+## Fresh-clone check (10 December 2026)
+
+`git clone`, `npm install`, `npm test` in an empty directory on Windows 11, Node 24: all tests passed (see README). `package-lock.json` is now committed so `npm ci` reproduces exact dependency versions.

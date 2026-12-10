@@ -18,7 +18,7 @@ This repository contains:
 ## Reproduce in one command
 
 ```sh
-npm install
+npm ci            # exact versions from package-lock.json (or: npm install)
 npm test
 ```
 
