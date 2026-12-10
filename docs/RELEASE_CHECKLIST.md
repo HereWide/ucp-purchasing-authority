@@ -14,4 +14,4 @@ Nothing in this repository has been published. Each item below needs the copyrig
 
 ## Fresh-clone check (10 December 2026)
 
-`git clone`, `npm install`, `npm test` in an empty directory on Windows 11, Node 24: all tests passed (see README). `package-lock.json` is now committed so `npm ci` reproduces exact dependency versions.
+`git clone`, `npm install`, `npm test` in an empty directory on Windows 11, Node 26.8.1: all tests passed (see README). `package-lock.json` is now committed so `npm ci` reproduces exact dependency versions.
