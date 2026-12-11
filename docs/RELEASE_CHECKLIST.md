@@ -1,24 +1,24 @@
 # Release checklist
 
-Nothing in this repository has been published or posted; it has been pushed to a private repository only. This records the state on 11 December 2026 and what is left before publication.
+The repository was made public on 11 December 2026. No UCP discussion comment has been posted. This records the state on that date and what is left.
 
 ## Done
 
-- [x] **Maintainer and home:** Herewide, at `https://github.com/HereWide/ucp-purchasing-authority` (created, private).
+- [x] **Maintainer and home:** Herewide, at `https://github.com/HereWide/ucp-purchasing-authority` (public since 11 December 2026).
 - [x] **Copyright:** `NOTICE` reads "The Herewide authors" (see decision 1).
-- [x] **Security contact:** GitHub private vulnerability reporting ([SECURITY.md](../SECURITY.md)); it must be enabled on the repository when it is created.
+- [x] **Security contact:** GitHub private vulnerability reporting ([SECURITY.md](../SECURITY.md)), enabled on the repository.
 - [x] **Vendor namespace and schema `$id`s:** `com.herewide.*` under `https://herewide.com/ucp/schemas/`, a domain Herewide controls.
 - [x] **Links** to the sibling repository are absolute GitHub URLs.
 - [x] **Commit author:** the HereWide account's GitHub no-reply address, with no personal name or address.
 - [x] **Experimental status** is stated in the README, the SPEC and the checkout extension schema.
 - [x] **Sensitive-data scan** of the tree, the working copy and the whole history (private company and personal names, local paths, secrets, email addresses): no matches, 11 December 2026.
 - [x] **Tests:** `npm test` passes (results in `results/latest.json`; earlier runs in `docs/BENCHMARK.md`).
+- [x] **External review follow-up:** the concerns raised on 11 December 2026 were checked, the confirmed defects fixed with regression tests, and the trust model documented in [ARCHITECTURE.md](ARCHITECTURE.md#trust-model-callers-and-authentication).
 
-## Left before publication (each needs the founder's approval)
+## Left to do (each needs the founder's approval)
 
-1. Check the rendered README in the private repository, enable private vulnerability reporting, then make it public.
-2. Host the schemas at their `$id` addresses on https://herewide.com (`/ucp/schemas/...`), or state in the README that they are not hosted yet.
-3. Post the prepared UCP discussion comment from the HereWide account, with the final repository link.
+1. Host the schemas at their `$id` addresses on https://herewide.com (`/ucp/schemas/...`). Until then the README says they are not hosted and points to `schemas/`.
+2. Post the prepared UCP discussion comment from the HereWide account.
 
 ## Decisions
 
