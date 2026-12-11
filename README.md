@@ -78,6 +78,7 @@ Three parties are involved: the buying organisation's authority service (this re
 - **A reference implementation for evaluating the draft, not a production service.** It uses one PostgreSQL database, with no high availability or multi-region deployment, no rate limiting and no operational tooling.
 - **Measurements come from one Windows development machine.** They indicate behaviour; they are not capacity claims. Correctness does not depend on them.
 - **This is not an approved UCP capability**, and no UCP council has reviewed it. The schemas' `$id` addresses under https://herewide.com resolve once they are hosted there; until then, use the files in [schemas/](schemas/).
+- **Callers are trusted; authentication is the deployment's job.** The reference checks that an agent is active and spends only its own organisation's budgets, but it takes the agent's and the supplier's identities as arguments. A deployment must derive them from authentication and check that an agent owns a reservation before amending, using or settling it. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#trust-model-callers-and-authentication).
 - **Key management is left to the implementer.** The tests generate signing keys in memory. Storing, rotating and publishing keys is outside this reference.
 - **Amounts are integer minor units in one currency per budget.** Currency conversion is out of scope.
 - **No independent security review has taken place.** [SECURITY.md](SECURITY.md) and the specification's security section describe the threat model as written, not an external assessment.

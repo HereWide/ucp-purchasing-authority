@@ -24,8 +24,22 @@
 | Revocation | `Authority.revokeAgent` | One transaction; verified holds become `uncertain`, not released. |
 | Lock order | everywhere | Requester, reservation, budget (several in id order), receipts, so concurrent operations do not deadlock. |
 
+## Trust model: callers and authentication
+
+The reference has no network layer and no authentication. Every method trusts its arguments, as a library inside the authority service would. A deployment MUST supply the following before calling it:
+
+| Call | Who may make it | What the deployment must establish first |
+|---|---|---|
+| `reserve` | An agent | `agentId` is the authenticated agent making the request, never a value taken from the request body. The reference then enforces that the agent is active and that the budget belongs to the agent's organisation; another organisation's budget is refused as `unknown_budget`, exactly like a budget that does not exist. |
+| `amendTerms`, `issueReceipt`, `report` | The agent that made the reservation | These take only a reservation id. The deployment must check that the authenticated agent owns the reservation (`reservations.agent_id`); otherwise an agent that learns another's reservation id could amend, use or settle it. |
+| `verify` | A supplier | `merchant` is the authenticated supplier's identity (for example from mutual TLS or a signed request), never a value taken from the request body. Audience binding and single use protect receipts only if this holds. |
+| `revokeAgent`, `reconcile` | The organisation's administrators | Never the agent itself: an agent must not settle its own `uncertain` hold. |
+| `expire` | Workers | Not exposed to agents or suppliers. |
+
+Receipts are bearer tokens for at most five minutes, usable only at the named supplier and only once. Suppliers authenticate the issuer by its published JWKS; key storage and rotation are left to the implementer.
+
 A production service adds:
-- authentication of agents and suppliers;
+- authentication of agents and suppliers, as above;
 - policies and multi-stage human approval;
 - key management;
 - rate limits;

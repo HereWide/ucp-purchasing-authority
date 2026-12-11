@@ -233,6 +233,19 @@ describe('adversarial: races, replays, currencies and state transitions', () => 
     assert.equal(await reason(authority.verify({ receipt, merchant: 'm.example', checkoutId: 'chk_cur', termsSha256: termsHash(t) })), 'ok');
   });
 
+  it("an agent cannot reserve against another organisation's budget, and the refusal does not reveal that the budget exists", async () => {
+    const ours = await seed(db.pool, { limitMinor: 100_000, agents: 1 });
+    const theirs = await seed(db.pool, { limitMinor: 100_000, agents: 1 });
+    const cross = await reason(authority.reserve({ agentId: ours.agentIds[0]!, budgetId: theirs.budgetId, idempotencyKey: 'cross', merchant: 'm.example', terms: terms(5_000) }));
+    const missing = await reason(authority.reserve({ agentId: ours.agentIds[0]!, budgetId: 'bud_does_not_exist', idempotencyKey: 'missing', merchant: 'm.example', terms: terms(5_000) }));
+    assert.deepEqual([cross, missing], ['unknown_budget', 'unknown_budget']);
+    assert.deepEqual(await budget(db.pool, theirs.budgetId), { held: 0, committed: 0, limit: 100_000 });
+    assert.equal(Number((await db.pool.query('select count(*) from reservations where agent_id = $1', [ours.agentIds[0]])).rows[0].count), 0);
+    // Its own organisation's budget still works, on the same key.
+    assert.equal(await reason(authority.reserve({ agentId: ours.agentIds[0]!, budgetId: ours.budgetId, idempotencyKey: 'cross', merchant: 'm.example', terms: terms(5_000) })), 'ok');
+    results.crossOrganisation = { otherOrganisationBudget: cross, nonexistentBudget: missing, heldOnOtherBudget: 0 };
+  });
+
   it('a receipt is bound to its checkout: presented for another checkout it is refused and not consumed', async () => {
     const { id, t } = await heldFor();
     const receipt = await authority.issueReceipt(id, 'm.example', 'chk_A');
@@ -361,6 +374,8 @@ describe('adversarial: races, replays, currencies and state transitions', () => 
   it('expiry workers and revocations spanning several budgets do not deadlock', async () => {
     const A = await seed(db.pool, { limitMinor: 1_000_000, agents: 2 });
     const B = await seed(db.pool, { limitMinor: 1_000_000, agents: 0 });
+    // A second budget of the same organisation: agents may spend only their own organisation's budgets.
+    await db.pool.query('update budgets set organisation = (select organisation from budgets where id = $1) where id = $2', [A.budgetId, B.budgetId]);
     // Expiry order A,B,A,B,B,A,B,A,... so that workers taking consecutive batches lock budgets in opposite orders.
     for (let i = 0; i < 64; i++) {
       const onA = [0, 2, 5, 7].includes(i % 8);

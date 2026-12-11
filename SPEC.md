@@ -64,6 +64,7 @@ The reservation follows these requirements:
 
 - **Atomicity (MUST):** for every budget, `held + committed <= limit` at all times, including under any number of concurrent requests. The reference implementation locks the budget row and backs the invariant with a database CHECK constraint.
 - **Idempotency (MUST):** a request is identified by (requester, idempotency key). Repeating it with the same fingerprint (budget, supplier, terms hash) returns the same reservation. Repeating it with a different fingerprint is refused with `idempotency_conflict`.
+- **Ownership (MUST):** a requester may reserve only against a budget of its own organisation. A budget of another organisation is refused as `unknown_budget`, indistinguishable from one that does not exist. Every later operation on a reservation is limited to the requester that made it, or to the organisation's administrators for revocation and reconciliation.
 - **Expiry (MUST):** holds expire. Expiry releases each hold exactly once, even with many workers.
 - **Ambiguity (MUST NOT retry):** if the agent cannot know whether the supplier committed, the reservation becomes `uncertain`. The amount stays held. It is never retried automatically, and the agent cannot settle it. A person reconciles it with evidence from the supplier.
 - **One commitment per reservation:** once a supplier has verified a receipt for a reservation, no other receipt for that reservation verifies, and its terms can no longer be amended. The agent reports the outcome instead.
@@ -195,6 +196,7 @@ The binding works as follows:
 The draft defends against the following threats:
 
 - **Double spending:** prevented by atomic reservation against a shared budget, with the invariant enforced in storage.
+- **Spending another organisation's budget:** the requester's organisation must match the budget's (§4.1). The authority service authenticates requesters and suppliers itself; the reference implementation assumes this and documents what each call trusts (docs/ARCHITECTURE.md, "Trust model").
 - **Duplicate orders:** blocked, at suppliers that verify, by idempotency keys, a single-use `jti`, one verification per reservation, and idempotent commit for the same amount.
 - **Replay:** blocked by the single-use `jti` under a row lock, short lifetimes and audience binding.
 - **Forgery:** Ed25519 keys stay with the authority service, and the algorithm is pinned. The live check fails for a forged receipt, because no matching held reservation exists.

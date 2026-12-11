@@ -28,6 +28,9 @@ Throughput is 100 divided by the wall-clock time from the first call to the last
 | Ambiguous outcome | Stays held as `uncertain` through expiry; released or committed only by reconciliation |
 | Revocation racing verification, 30 rounds | No deadlock; the 25–27 rounds where verification won ended `uncertain`, the rest `released` |
 | Amendment, release and multi-budget expiry racing verification or each other | No deadlock; every outcome consistent |
+| An agent reserving against another organisation's budget | Refused `unknown_budget`, the same answer as for a budget that does not exist; nothing held on either budget |
+
+The last row comes from a regression test added on 11 December 2026 after an external review found that `reserve` did not compare the agent's organisation with the budget's. It records an outcome, not a timing; the change adds one column to a row already read under lock, and the figures above were not re-measured.
 
 ## How to reproduce
 

@@ -95,7 +95,7 @@ export class Authority {
     const fingerprint = termsHash({ budgetId, merchant, terms: hash });
     return this.tx(async (c) => {
       // Share lock: a concurrent revocation (exclusive lock) either waits for this reservation or is seen by it.
-      const agent = await c.query<{ status: string }>('select status from agents where id = $1 for share', [agentId]);
+      const agent = await c.query<{ status: string; organisation: string }>('select status, organisation from agents where id = $1 for share', [agentId]);
       if (agent.rowCount === 0) throw new AuthorityError('unknown_agent', 404);
       if (agent.rows[0]!.status !== 'active') throw new AuthorityError('agent_revoked', 403);
 
@@ -109,9 +109,11 @@ export class Authority {
       }
 
       // The budget row lock serialises reservations against ONE budget; reservations against different budgets run in parallel.
-      const b = await c.query<{ currency: string; available: string }>(
-        'select currency, (limit_minor - held_minor - committed_minor)::text as available from budgets where id = $1 for update', [budgetId]);
-      if (b.rowCount === 0) throw new AuthorityError('unknown_budget', 404);
+      const b = await c.query<{ organisation: string; currency: string; available: string }>(
+        'select organisation, currency, (limit_minor - held_minor - committed_minor)::text as available from budgets where id = $1 for update', [budgetId]);
+      // An agent may only spend its own organisation's budgets. Another organisation's budget is refused exactly like one that
+      // does not exist, so the answer does not reveal that it exists.
+      if (b.rowCount === 0 || b.rows[0]!.organisation !== agent.rows[0]!.organisation) throw new AuthorityError('unknown_budget', 404);
       if (b.rows[0]!.currency !== terms.currency) throw new AuthorityError('currency_not_allowed', 422);
       if (BigInt(b.rows[0]!.available) < BigInt(terms.amountMinor)) {
         await Authority.event(c, 'refused', null, agentId, { reason: 'budget_exhausted', amountMinor: terms.amountMinor });
