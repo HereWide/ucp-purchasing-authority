@@ -19,7 +19,7 @@
   },
   "scripts": {
     "test": "node --test --test-concurrency=1 test/",
-    "test:canonical": "node --test test/canonical.test.ts"
+    "test:schemas": "node --test test/schemas.test.ts"
   },
   "dependencies": {
     "jose": "6.2.19",
