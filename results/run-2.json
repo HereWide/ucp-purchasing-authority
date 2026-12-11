@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-10T05:40:15.050Z",
+  "at": "2026-12-11T04:05:03.343Z",
   "node": "v26.8.1",
   "twoAgents": {
     "rounds": 20,
@@ -10,9 +10,9 @@
     "held": 40,
     "refused": 60,
     "overspendMinor": 0,
-    "p50ms": 101,
-    "p95ms": 124,
-    "throughputPerSecond": 494,
+    "p50ms": 114,
+    "p95ms": 134,
+    "throughputPerSecond": 469,
     "poolSize": 20
   },
   "concurrentVerify": {
@@ -21,7 +21,7 @@
     "replayed": 9
   },
   "revocation": {
-    "revokeAndFirstRefusalMs": 3,
+    "revokeAndFirstRefusalMs": 5,
     "released": 1,
     "uncertain": 1,
     "nextReserve": "agent_revoked",
@@ -30,5 +30,9 @@
   "parallelExpiry": {
     "workers": 4,
     "expired": 30
+  },
+  "revokeVerifyRace": {
+    "rounds": 30,
+    "verifiedFirst": 27
   }
 }

@@ -31,7 +31,7 @@ See [docs/BENCHMARK.md](docs/BENCHMARK.md) for the method and the full numbers. 
 | Scenario | Result |
 |---|---|
 | Two agents asking for £7,000 each against a £10,000 budget, 20 rounds | Exactly one held in every round |
-| 100 simultaneous requests of £25 against a £1,000 budget | 40 held, 60 refused, **overspend £0**; p50 91–112 ms, p95 121–152 ms, 405–494 requests/s |
+| 100 simultaneous requests of £25 against a £1,000 budget | 40 held, 60 refused, **overspend £0**; p50 112–116 ms, p95 134–141 ms, 469–657 requests/s |
 | Ten suppliers racing to verify one receipt | 1 accepted, 9 refused as `replayed` |
 | Revocation with a held and a supplier-verified reservation | Next request refused at once (`agent_revoked`); unverified hold released; verified hold marked `uncertain` for a person to reconcile |
 | Four expiry workers at once over 30 expired holds | 30 expired, none twice |
