@@ -1,10 +1,10 @@
 # Release checklist
 
-Nothing in this repository has been published, pushed or posted. This records the state on 11 December 2026 and what is left before publication.
+Nothing in this repository has been published or posted; it has been pushed to a private repository only. This records the state on 11 December 2026 and what is left before publication.
 
 ## Done
 
-- [x] **Maintainer and home:** Herewide, at `https://github.com/HereWide/ucp-purchasing-authority` (not yet created).
+- [x] **Maintainer and home:** Herewide, at `https://github.com/HereWide/ucp-purchasing-authority` (created, private).
 - [x] **Copyright:** `NOTICE` reads "The Herewide authors" (see decision 1).
 - [x] **Security contact:** GitHub private vulnerability reporting ([SECURITY.md](../SECURITY.md)); it must be enabled on the repository when it is created.
 - [x] **Vendor namespace and schema `$id`s:** `com.herewide.*` under `https://herewide.com/ucp/schemas/`, a domain Herewide controls.
@@ -16,7 +16,7 @@ Nothing in this repository has been published, pushed or posted. This records th
 
 ## Left before publication (each needs the founder's approval)
 
-1. Create the repository under the HereWide organisation, private first. Push `main`, check the rendered README, enable private vulnerability reporting, then make it public.
+1. Check the rendered README in the private repository, enable private vulnerability reporting, then make it public.
 2. Host the schemas at their `$id` addresses on https://herewide.com (`/ucp/schemas/...`), or state in the README that they are not hosted yet.
 3. Post the prepared UCP discussion comment from the HereWide account, with the final repository link.
 
