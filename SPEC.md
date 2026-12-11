@@ -1,6 +1,6 @@
 # Portable organisational purchasing authority for agentic commerce
 
-**Status:** experimental draft (0.1, 10 December 2026). This is **not** an approved UCP capability. The extension name below uses a vendor namespace that is a placeholder (`com.example.purchasing_authority`). Final naming and the hosting of the schema follow UCP's namespace authority rules.
+**Status:** experimental draft (0.1, 10 December 2026). This is **not** an approved UCP capability. The extension name below uses the vendor namespace `com.herewide.shopping.purchasing_authority`, under a domain Herewide controls, as UCP's namespace authority rules require. Its schema is to be hosted at the matching https://herewide.com origin. A UCP council may rename it on adoption.
 
 ## 1. Problem
 
@@ -149,11 +149,11 @@ Implementations SHOULD record which mode applied to each commitment.
 A business that accepts or requires authority declares the capability, extending `dev.ucp.shopping.checkout`:
 
 ```json
-"com.example.purchasing_authority": [{
+"com.herewide.shopping.purchasing_authority": [{
   "version": "2026-12-10",
   "extends": "dev.ucp.shopping.checkout",
   "spec": "https://example.com/specs/purchasing-authority",
-  "schema": "https://example.com/schemas/purchasing-authority.json",
+  "schema": "https://herewide.com/ucp/schemas/com.herewide.shopping.purchasing_authority.json",
   "config": { "required": true, "accepted_issuers": ["https://authority.example"] }
 }]
 ```

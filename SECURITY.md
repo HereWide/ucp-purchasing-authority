@@ -2,7 +2,7 @@
 
 This repository holds a reference implementation for discussion. It is not a hardened service and has not been audited.
 
-**Reporting:** please report suspected vulnerabilities in the protocol or the code privately to [security contact to be confirmed before publication], not in a public issue.
+**Reporting:** please report suspected vulnerabilities in the protocol or the code privately through GitHub's private vulnerability reporting (the **Security** tab of https://github.com/HereWide/ucp-purchasing-authority, "Report a vulnerability"), not in a public issue.
 
 **What the design defends against:** double spending under concurrency, duplicate orders, receipt replay, forged receipts, revocation races, changed quotes, and unsafe retries of ambiguous outcomes. See SPEC.md §6 for each defence and its test.
 

@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-10T05:42:43.424Z",
+  "at": "2026-12-11T03:31:34.339Z",
   "node": "v26.8.1",
   "twoAgents": {
     "rounds": 20,
@@ -10,9 +10,9 @@
     "held": 40,
     "refused": 60,
     "overspendMinor": 0,
-    "p50ms": 100,
-    "p95ms": 121,
-    "throughputPerSecond": 486,
+    "p50ms": 106,
+    "p95ms": 129,
+    "throughputPerSecond": 467,
     "poolSize": 20
   },
   "concurrentVerify": {

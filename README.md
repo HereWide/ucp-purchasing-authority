@@ -1,6 +1,6 @@
 # Purchasing authority for agentic commerce (UCP): draft specification and reference implementation
 
-> **Experimental.** This is a proposal and a working reference implementation. It is not an approved Universal Commerce Protocol capability. The vendor namespace in the examples (`com.example.purchasing_authority`) is a placeholder.
+> **Experimental.** This is a proposal and a working reference implementation. It is not an approved Universal Commerce Protocol capability. It uses the vendor namespace `com.herewide.shopping.purchasing_authority`, under a domain Herewide controls, as UCP's namespace rule requires; the name does not imply approval.
 
 An AI agent may be technically able to complete a checkout without having authority to commit its organisation's money. When several agents share one budget, each can pass a spend policy on its own, and together they overspend (ucp discussion #563).
 
@@ -61,8 +61,31 @@ The draft complements UCP and AP2 rather than replacing them:
 
 The buying organisation, or its procurement system, remains the authority over its own policies.
 
-## Status, contributing and licence
+## Commercial examples
 
-- **Status:** draft 0.1, open for discussion with the UCP B2B Procurement and Local Services communities. See [CONTRIBUTING.md](CONTRIBUTING.md).
-- **Security:** see [SECURITY.md](SECURITY.md) and §6 of the specification.
-- **Licence:** Apache License 2.0, the same as the UCP specification. Contributions to the upstream UCP repositories require Google's CLA. This repository needs none, but it accepts contributions under Apache-2.0 with a Developer Certificate of Origin sign-off.
+- **Several agents, one budget.** A company runs three purchasing agents (stationery, IT equipment, travel) against one £10,000 monthly budget. Two of them try to commit £7,000 at the same moment. With policy checks alone, both pass and the company is £4,000 over budget. Here exactly one reservation is held and the other agent is refused with `budget_exhausted` (measured: 20 of 20 rounds).
+- **A supplier about to ship.** A wholesaler receives an agent's order. Before it ships or charges, it calls live verification. That call confirms the buying organisation still authorises this exact order: the same supplier, checkout, terms hash and amount. A receipt replayed to a second supplier is refused as `replayed`.
+- **A changed basket.** The basket changes after approval, for example a different delivery charge. The terms hash no longer matches, so the supplier is refused before committing and the agent asks again.
+- **An agent withdrawn.** An agent is compromised, or its owner leaves. After revocation the next request is refused at once, and a hold the supplier has not yet verified is released.
+- **A timeout after "complete".** The outcome is unknown, so the hold becomes `uncertain`. It is never retried automatically, so the order cannot be placed twice; a person reconciles it.
+
+## Architecture
+
+Three parties are involved: the buying organisation's authority service (this reference implementation), the agent, and the supplier. Budgets, reservations, receipts and revocations live in PostgreSQL. A row lock plus `CHECK (held + committed <= limit)` makes oversubscription impossible, whatever the timing. Receipts are Ed25519-signed JWTs carrying no budget or policy data. Supplier verification and receipt consumption happen in one transaction. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the sequence and the state machine, and [SPEC.md](SPEC.md) for the normative-style text.
+
+## Limitations
+
+- **A reference implementation for evaluating the draft, not a production service.** It uses one PostgreSQL database, with no high availability or multi-region deployment, no rate limiting and no operational tooling.
+- **Measurements come from one Windows development machine.** They indicate behaviour; they are not capacity claims. Correctness does not depend on them.
+- **This is not an approved UCP capability**, and no UCP council has reviewed it. The schemas' `$id` addresses under https://herewide.com resolve once they are hosted there; until then, use the files in [schemas/](schemas/).
+- **Key management is left to the implementer.** The tests generate signing keys in memory. Storing, rotating and publishing keys is outside this reference.
+- **Amounts are integer minor units in one currency per budget.** Currency conversion is out of scope.
+- **No independent security review has taken place.** [SECURITY.md](SECURITY.md) and the specification's security section describe the threat model as written, not an external assessment.
+
+## Status, maintainer and licence
+
+- **Status:** experimental draft 0.1, open for discussion with the UCP B2B Procurement and Local Services communities. See [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Maintainer:** [Herewide](https://herewide.com), which builds commercial infrastructure for agentic commerce and so has a commercial interest in this area. The draft is published under Apache-2.0 so that anyone can implement it without Herewide or its products.
+- **Attribution:** ideas taken from public UCP discussions and other open work are credited in [SPEC.md](SPEC.md) section 2.
+- **Security:** see [SECURITY.md](SECURITY.md). Report vulnerabilities privately through GitHub's private vulnerability reporting.
+- **Licence:** Apache License 2.0 (see [LICENSE](LICENSE) and [NOTICE](NOTICE)), the same as the UCP specification. Contributions here are accepted under Apache-2.0 with a Developer Certificate of Origin sign-off. Contributions to the upstream UCP repositories separately require Google's CLA.

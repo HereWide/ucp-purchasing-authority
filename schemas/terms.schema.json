@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.com/schemas/purchasing-authority/terms.json",
+  "$id": "https://herewide.com/ucp/schemas/purchasing-authority/terms.json",
   "title": "Material commercial terms",
   "description": "Hashed with RFC 8785 (JCS) then SHA-256, base64url. All money is integer minor units.",
   "type": "object",

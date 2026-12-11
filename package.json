@@ -4,6 +4,15 @@
   "private": true,
   "description": "Reference implementation and draft specification: portable organisational purchasing authority and concurrency-safe budget reservations for agentic commerce (UCP).",
   "license": "Apache-2.0",
+  "author": "Herewide (https://herewide.com)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HereWide/ucp-purchasing-authority.git"
+  },
+  "homepage": "https://github.com/HereWide/ucp-purchasing-authority#readme",
+  "bugs": {
+    "url": "https://github.com/HereWide/ucp-purchasing-authority/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=23.6"

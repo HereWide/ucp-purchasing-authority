@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.com/schemas/purchasing-authority/ucp-checkout-extension.json",
-  "title": "Experimental UCP checkout extension: purchasing authority (vendor namespace placeholder)",
+  "$id": "https://herewide.com/ucp/schemas/purchasing-authority/ucp-checkout-extension.json",
+  "title": "Experimental UCP checkout extension: purchasing authority (experimental vendor extension)",
   "description": "NOT an approved UCP capability. Extends dev.ucp.shopping.checkout. The complete_checkout request carries the receipt; the business verifies it live before committing, and answers requires_escalation when it is missing or refused.",
   "type": "object",
   "properties": {
