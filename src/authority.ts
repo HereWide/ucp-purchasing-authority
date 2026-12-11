@@ -99,6 +99,9 @@ export class Authority {
       if (agent.rowCount === 0) throw new AuthorityError('unknown_agent', 404);
       if (agent.rows[0]!.status !== 'active') throw new AuthorityError('agent_revoked', 403);
 
+      // Serialise concurrent requests with the same (requester, key), so a duplicate waits for the first and then sees it,
+      // instead of being refused for lack of budget or failing on the unique constraint.
+      await c.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [`${agentId}\n${idempotencyKey}`]);
       const prior = await c.query<{ id: string; fingerprint: string }>('select id, fingerprint from reservations where agent_id = $1 and idempotency_key = $2', [agentId, idempotencyKey]);
       if (prior.rowCount) {
         if (prior.rows[0]!.fingerprint !== fingerprint) throw new AuthorityError('idempotency_conflict', 409);
