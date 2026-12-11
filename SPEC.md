@@ -14,19 +14,20 @@ Discussion ucp#563 identifies the failure mode that per-checkout policy checks c
 |---|---|---|
 | UCP checkout `requires_escalation` / buyer review with `continue_url` | Pausing a checkout for a human | Organisation-wide budgets; proof for the supplier |
 | UCP identity linking | Who the buyer is at the supplier | Whether the organisation authorised this amount |
-| AP2 mandates (`dev.ucp.common.payment.ap2_mandate`) | The user's intent and the payment instrument | Shared organisational budgets, multi-agent concurrency, approval chains |
-| ucp#417 accountability receipts; #1163 purchase attribution | After-the-fact evidence | Atomic budget holds before commitment |
+| AP2 mandates (`dev.ucp.common.payment.ap2_mandate`) | The user's authorisation of a checkout and a payment, as signed mandates | A hold against an organisation's budget shared by concurrent agents |
+| ucp#417 transaction accountability | Signed pre- and post-execution receipts (Ed25519, RFC 8785 hashing) binding what was authorised to what was executed, verifiable by third parties | Atomic holds against a shared budget; a live, single-use check by the supplier before it commits |
+| ucp#1163 purchase records | Records both sides can match: on whose behalf, who triggered each change, once-only execution, and "outcome unknown" as a recognised result | Budget holds; proof of authority for the supplier |
 | Procurement and ERP approval systems | Policy, approvals and budgets inside the buying organisation | A portable, verifiable statement that suppliers' agents can check |
 
 ### 2.1 Prior discussion this builds on (ucp discussion #563, read 10 December 2026)
 
-- **amitpaz1, `agentgate-ucp`** (MIT): a buyer-side MCP proxy. It parks over-policy purchases for out-of-band approval, replays with the original idempotency key, and keeps hash-chained evidence.
-- **fablerlabs:** expiry must be a terminal state distinct from denial, plus `superseded`. Approval should be bound to a request digest.
+- **amitpaz1, `agentgate-ucp`** (MIT, github.com/agentkitai/agentgate-ucp): a buyer-side MCP proxy. It parks over-policy purchases for out-of-band approval, replays with the original idempotency key, and keeps hash-chained evidence.
+- **fablerlabs:** expiry must be a terminal state distinct from denial, plus `superseded`. Approval should be bound to a canonical digest of the request, and resolution credentials should be single-use.
 - **westonale (Boson):** gate the money after checkout with non-custodial escrow until delivery.
 - **omonzanel (Credian):** separation of duties. The requester can never approve its own request, and the approval is bound to the operator, policy version, total, currency, payee, expiry and digest.
-- **domondi1:** per-checkout policy lets concurrent purchases together exceed a budget. Make the policy check an **atomic reservation**, held while parked for approval, then settled to the merchant's authoritative total or released.
+- **domondi1:** per-checkout policy lets concurrent purchases together exceed a budget. Make the policy check an **atomic reservation**, held while parked for approval, then settled to the merchant's authoritative total or released. domondi1 points to an experimental implementation of that reservation logic for x402 payments (Inferrail).
 
-This draft does not claim the reservation idea as new. It contributes:
+This draft does not claim the reservation idea as new, nor signed authorisation receipts bound to a canonical hash (ucp#417), digest-bound single-use approvals (#563) or an explicit unknown-outcome result (ucp#1163). It contributes:
 
 1. a precise, testable definition of that reservation, covering its lifecycle, idempotency, expiry, ambiguity and reconciliation;
 2. a portable receipt bound to the terms, which a supplier can verify live (§4.3–4.4), so that buyer-side and supplier-side enforcement compose;
@@ -35,7 +36,7 @@ This draft does not claim the reservation idea as new. It contributes:
 
 It adopts the separation-of-duties and digest-binding points above, and treats `expired` as distinct from refusal.
 
-This draft adds one thing: a **reservation-backed authority receipt**, verified **live** by the supplier before any irreversible step. The buying organisation (or its procurement system) remains the authority over its own policies. The protocol only lets that authority travel with the checkout, and be enforced consistently across independent suppliers.
+What this draft combines, as far as we know not yet in one proposal, is a **reservation-backed authority receipt**: issued only against an atomic hold, and verified **live** and consumed once by the supplier before any irreversible step. The buying organisation (or its procurement system) remains the authority over its own policies. The protocol only lets that authority travel with the checkout, and be enforced consistently across independent suppliers.
 
 ## 3. Roles
 
@@ -64,14 +65,15 @@ The reservation follows these requirements:
 - **Atomicity (MUST):** for every budget, `held + committed <= limit` at all times, including under any number of concurrent requests. The reference implementation locks the budget row and backs the invariant with a database CHECK constraint.
 - **Idempotency (MUST):** a request is identified by (requester, idempotency key). Repeating it with the same fingerprint (budget, supplier, terms hash) returns the same reservation. Repeating it with a different fingerprint is refused with `idempotency_conflict`.
 - **Expiry (MUST):** holds expire. Expiry releases each hold exactly once, even with many workers.
-- **Ambiguity (MUST NOT retry):** if the agent cannot know whether the supplier committed, the reservation becomes `uncertain`. The amount stays held. It is never retried automatically. A person reconciles it with evidence from the supplier.
+- **Ambiguity (MUST NOT retry):** if the agent cannot know whether the supplier committed, the reservation becomes `uncertain`. The amount stays held. It is never retried automatically, and the agent cannot settle it. A person reconciles it with evidence from the supplier.
+- **One commitment per reservation:** once a supplier has verified a receipt for a reservation, no other receipt for that reservation verifies, and its terms can no longer be amended. The agent reports the outcome instead.
 - **Partial commitment:** committing less than held releases the remainder. Committing more than held is refused (`amount_exceeds_authority`).
 
 ### 4.2 Material terms and their hash
 
 The *material terms* are the currency, the total amount, the line items, delivery, and tax. They are hashed as `base64url(SHA-256(JCS(terms)))`, where JCS is RFC 8785. All money values are integers in minor units; floating-point numbers are refused. The buyer and the supplier compute the hash independently from the terms they each hold.
 
-Any change to the material terms creates a new terms version and withdraws every outstanding receipt. If the change increases the amount, the budget must be re-checked, and approval must be obtained again when policy requires it.
+Any change to the material terms creates a new terms version and withdraws every outstanding receipt. Terms cannot change after a supplier has verified the reservation (§4.1). If the change increases the amount, the budget must be re-checked, and approval must be obtained again when policy requires it.
 
 ### 4.3 Authority receipt
 
@@ -114,6 +116,8 @@ Immediately before any irreversible step (charging, accepting a purchase order, 
 4. Proceed only on success. On any refusal, it MUST NOT commit.
 
 A valid signature alone is **never** sufficient. It proves that a receipt was issued, not that the authority still exists. Offline, signature-only acceptance is out of scope and unsafe.
+
+The authority service and the supplier are independent systems, and there is no distributed transaction between them. Verification is atomic only within the authority service. The supplier's own commitment is a separate step that can fail or time out after a successful verification; that is why a verified hold is never released automatically, and why `uncertain` and reconciliation exist.
 
 After the supplier's outcome is known, the agent reports `committed` (with the actual amount), `failed` (which releases the hold) or `uncertain`.
 
@@ -191,10 +195,10 @@ The binding works as follows:
 The draft defends against the following threats:
 
 - **Double spending:** prevented by atomic reservation against a shared budget, with the invariant enforced in storage.
-- **Duplicate orders:** blocked by idempotency keys, a single-use `jti`, and idempotent commit for the same amount.
+- **Duplicate orders:** blocked, at suppliers that verify, by idempotency keys, a single-use `jti`, one verification per reservation, and idempotent commit for the same amount.
 - **Replay:** blocked by the single-use `jti` under a row lock, short lifetimes and audience binding.
 - **Forgery:** Ed25519 keys stay with the authority service, and the algorithm is pinned. The live check fails for a forged receipt, because no matching held reservation exists.
-- **Revocation races:** revocation and reservation take conflicting locks on the requester. Verification checks requester status in the same transaction that consumes the receipt.
+- **Revocation races:** revocation and reservation take conflicting locks on the requester. Verification checks requester status in the same transaction that consumes the receipt. Every transaction takes its locks in one order (requester, reservation, budget, receipts), so these races do not deadlock; the tests race them.
 - **Changed quotes:** the terms hash binds the receipt, and any change withdraws outstanding receipts.
 - **Malicious supplier responses:** a supplier can only consume a receipt it was given. It cannot commit or release reservations. Ambiguous outcomes are reconciled by people, never retried.
 

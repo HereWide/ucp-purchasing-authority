@@ -13,7 +13,7 @@ This repository contains:
   - an experimental binding to UCP checkout (`requires_escalation` when authority is missing).
 - **[schemas/](schemas/):** JSON Schema (draft 2020-12) for the terms, the receipt claims, live verification and refusals, and the checkout extension.
 - **[src/](src/):** a small reference implementation in TypeScript on PostgreSQL (about 300 lines, no framework).
-- **[test/](test/):** reproducible tests for every claim in the specification. Each run writes measured results to `results/latest.json`.
+- **[test/](test/):** reproducible tests for the behaviour the specification requires of the authority service, including races, replays and invalid state transitions. Each run writes measured results to `results/latest.json`.
 
 ## Reproduce in one command
 
@@ -48,7 +48,7 @@ Before completing a checkout, the agent asks its organisation's authority servic
 - the amount;
 - the reservation.
 
-Immediately before committing, the supplier checks the signature and calls **live verification**. In one transaction, that call confirms the reservation is still held, the terms are unchanged, the requester has not been revoked, and the receipt has not been used, and only then consumes the receipt. A signature alone is never enough. When the outcome is ambiguous, the hold becomes `uncertain`; it is never retried automatically, and a person reconciles it.
+Immediately before committing, the supplier checks the signature and calls **live verification**. In one transaction, that call confirms the reservation is still held, the terms are unchanged, the requester has not been revoked, and the receipt has not been used, and only then consumes the receipt. A signature alone is never enough. The supplier's own commit is a separate step in a separate system, with no distributed transaction. When its outcome is ambiguous, the hold becomes `uncertain`; it is never retried automatically, and a person reconciles it.
 
 ## How this relates to UCP and AP2
 
@@ -57,21 +57,21 @@ The draft complements UCP and AP2 rather than replacing them:
 - **UCP buyer review** (`requires_escalation` with a `continue_url`) is how the business pauses for approval.
 - **Identity linking** says who the buyer is.
 - **AP2 mandates** carry the user's intent and the payment instrument.
-- **This draft** adds what none of them covers: whether the buying *organisation* authorised this commitment, with a hold that concurrent agents cannot oversubscribe.
+- **This draft** adds whether the buying *organisation* authorised this commitment, with a hold that concurrent agents cannot oversubscribe, checked live by the supplier. Related proposals (signed authorisation receipts in ucp#417, digest-bound approvals and atomic reservations in discussion #563, purchase records in ucp#1163) are credited in [SPEC.md](SPEC.md) section 2.
 
 The buying organisation, or its procurement system, remains the authority over its own policies.
 
 ## Commercial examples
 
 - **Several agents, one budget.** A company runs three purchasing agents (stationery, IT equipment, travel) against one £10,000 monthly budget. Two of them try to commit £7,000 at the same moment. With policy checks alone, both pass and the company is £4,000 over budget. Here exactly one reservation is held and the other agent is refused with `budget_exhausted` (measured: 20 of 20 rounds).
-- **A supplier about to ship.** A wholesaler receives an agent's order. Before it ships or charges, it calls live verification. That call confirms the buying organisation still authorises this exact order: the same supplier, checkout, terms hash and amount. A receipt replayed to a second supplier is refused as `replayed`.
+- **A supplier about to ship.** A wholesaler receives an agent's order. Before it ships or charges, it calls live verification. That call confirms the buying organisation still authorises this exact order: the same supplier, checkout, terms hash and amount. The same receipt presented again is refused as `replayed`; presented to a different supplier, it is refused as `wrong_audience`.
 - **A changed basket.** The basket changes after approval, for example a different delivery charge. The terms hash no longer matches, so the supplier is refused before committing and the agent asks again.
 - **An agent withdrawn.** An agent is compromised, or its owner leaves. After revocation the next request is refused at once, and a hold the supplier has not yet verified is released.
-- **A timeout after "complete".** The outcome is unknown, so the hold becomes `uncertain`. It is never retried automatically, so the order cannot be placed twice; a person reconciles it.
+- **A timeout after "complete".** The outcome is unknown, so the hold becomes `uncertain`. It is never retried automatically, and the authority service will not verify that reservation a second time, so a supplier that verifies cannot accept a second order on it; a person reconciles it.
 
 ## Architecture
 
-Three parties are involved: the buying organisation's authority service (this reference implementation), the agent, and the supplier. Budgets, reservations, receipts and revocations live in PostgreSQL. A row lock plus `CHECK (held + committed <= limit)` makes oversubscription impossible, whatever the timing. Receipts are Ed25519-signed JWTs carrying no budget or policy data. Supplier verification and receipt consumption happen in one transaction. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the sequence and the state machine, and [SPEC.md](SPEC.md) for the normative-style text.
+Three parties are involved: the buying organisation's authority service (this reference implementation), the agent, and the supplier. Budgets, reservations, receipts and revocations live in PostgreSQL. A row lock plus `CHECK (held + committed <= limit)` makes oversubscription of a budget impossible, whatever the timing. Receipts are Ed25519-signed JWTs carrying no budget or policy data. Supplier verification and receipt consumption happen in one transaction of the authority service; the supplier's own commit is separate. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the sequence and the state machine, and [SPEC.md](SPEC.md) for the normative-style text.
 
 ## Limitations
 
