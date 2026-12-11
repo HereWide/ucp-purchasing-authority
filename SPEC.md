@@ -102,12 +102,13 @@ Claims (`schemas/authority-receipt.claims.schema.json`):
 Immediately before any irreversible step (charging, accepting a purchase order, dispatching), the supplier **MUST**:
 
 1. Check the signature against the published key, with `alg` pinned to `EdDSA`, `typ` checked, and `iss`, `aud` and `exp` validated with at most 5 s of clock tolerance.
-2. Compare `terms_sha256` with the hash of the terms it is about to commit to.
+2. Compare `terms_sha256` with the hash of the terms it is about to commit to, and `checkout_id` with the checkout it is about to complete.
 3. Call the authority service's live verification endpoint (`schemas/verify.request.schema.json`). In one transaction, the service:
    - checks that the receipt has not been consumed (`replayed`), withdrawn or expired;
    - checks that the audience matches;
    - checks that the reservation is still `held` and unexpired;
    - checks that the terms version is unchanged;
+   - checks that no other receipt for the same reservation has already been verified (`replayed` otherwise): one reservation authorises one commitment;
    - checks that the requester is still authorised (`agent_revoked` otherwise);
    - only then consumes the `jti`.
 4. Proceed only on success. On any refusal, it MUST NOT commit.
@@ -172,10 +173,10 @@ The binding works as follows:
 | `idempotency_conflict` | 409 | Same key, different request | Fix the client |
 | `invalid_signature` | 403 | Bad signature, wrong `alg`/`typ`, or unknown key | Do not commit |
 | `wrong_audience` | 403 | The receipt was issued for another supplier | Do not commit |
-| `terms_mismatch` | 409 | The terms differ from those authorised | Ask for re-authorisation |
+| `terms_mismatch` | 409 | The terms or the checkout differ from those authorised | Ask for re-authorisation |
 | `receipt_expired` | 410 | Past `exp` | Ask for a new receipt |
 | `receipt_withdrawn` | 410 | The terms changed, or the authority was revoked | Ask for a new receipt |
-| `replayed` | 410 | Already used | Do not commit a second time |
+| `replayed` | 410 | The receipt, or another receipt for the same reservation, was already used | Do not commit a second time |
 | `agent_revoked` | 403 | The requester's authority was revoked | Do not commit |
 | `not_held` | 409 | The reservation was released, expired or committed | Do not commit |
 | `amount_exceeds_authority` | 409 | The committed amount is above the held amount | Fix the amount |

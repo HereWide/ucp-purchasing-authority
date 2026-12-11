@@ -186,7 +186,7 @@ export class Authority {
    * What a merchant runs immediately before an irreversible step. Offline signature checks come first; then ONE transaction
    * re-checks everything live and consumes the receipt. A valid signature alone is never enough.
    */
-  async verify(input: { receipt: string; merchant: string; termsSha256: string; jwks?: { keys: JWK[] } }): Promise<{ reservationId: string; amountMinor: number; currency: string }> {
+  async verify(input: { receipt: string; merchant: string; checkoutId: string; termsSha256: string; jwks?: { keys: JWK[] } }): Promise<{ reservationId: string; amountMinor: number; currency: string }> {
     let payload: Record<string, unknown>;
     try {
       const header = decodeProtectedHeader(input.receipt);
@@ -203,6 +203,8 @@ export class Authority {
       throw new AuthorityError('invalid_signature', 403);
     }
     if (payload.terms_sha256 !== input.termsSha256) throw new AuthorityError('terms_mismatch', 409);
+    // Bound to one checkout: the same terms at another checkout of the same supplier are a different commitment.
+    if (payload.checkout_id !== input.checkoutId) throw new AuthorityError('terms_mismatch', 409);
     const jti = String(payload.jti);
     return this.tx(async (c) => {
       // Lock order everywhere: requester, then reservation, then budget, then receipts. Find the rows first without locks

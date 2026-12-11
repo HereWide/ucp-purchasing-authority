@@ -3,11 +3,12 @@
   "$id": "https://herewide.com/ucp/schemas/purchasing-authority/verify-request.json",
   "title": "Live verification request (supplier to authority service)",
   "type": "object",
-  "required": ["receipt", "merchant", "terms_sha256"],
+  "required": ["receipt", "merchant", "checkout_id", "terms_sha256"],
   "additionalProperties": false,
   "properties": {
     "receipt": { "type": "string", "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$", "maxLength": 4096 },
     "merchant": { "type": "string", "minLength": 1, "maxLength": 300, "description": "Must equal the receipt's aud." },
+    "checkout_id": { "type": "string", "minLength": 1, "maxLength": 300, "description": "The checkout the supplier is about to complete. Must equal the receipt's checkout_id." },
     "terms_sha256": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$", "description": "Computed by the supplier from the terms it is about to commit to." }
   }
 }
