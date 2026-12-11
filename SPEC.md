@@ -147,22 +147,22 @@ Implementations SHOULD record which mode applied to each commitment.
 
 ### 4.6 Binding to UCP checkout (experimental extension)
 
-A business that accepts or requires authority declares the capability, extending `dev.ucp.shopping.checkout`:
+Written against UCP release 2026-08-25. A business that accepts or requires authority declares the extension in its profile's `capabilities` map, extending `dev.ucp.shopping.checkout`:
 
 ```json
 "com.herewide.shopping.purchasing_authority": [{
   "version": "2026-12-10",
   "extends": "dev.ucp.shopping.checkout",
-  "spec": "https://example.com/specs/purchasing-authority",
-  "schema": "https://herewide.com/ucp/schemas/com.herewide.shopping.purchasing_authority.json",
+  "spec": "https://github.com/HereWide/ucp-purchasing-authority/blob/main/SPEC.md",
+  "schema": "https://herewide.com/ucp/schemas/purchasing-authority/ucp-checkout-extension.json",
   "config": { "required": true, "accepted_issuers": ["https://authority.example"] }
 }]
 ```
 
 The binding works as follows:
 
-- **Complete request:** carries `purchasing_authority: { "receipt": "<JWS>" }`.
-- **Receipt missing, or refused:** the business responds with the checkout in `requires_escalation`, with a message whose code is the refusal reason (for example `approval_pending` or `budget_exhausted`), and a `continue_url` to the buying organisation's approval page when the issuer supplies one.
+- **Complete request** (`POST /checkout-sessions/{id}/complete`): carries `purchasing_authority: { "receipt": "<JWS>" }`.
+- **Receipt missing, or refused:** the business does not complete. It responds with the checkout in status `requires_escalation`, with an error message (`type: "error"`, `severity: "requires_buyer_review"`) whose `code` is the refusal reason (for example `approval_pending` or `budget_exhausted`). UCP requires a `continue_url` with that status: it points to the buying organisation's approval page when the issuer supplies one, and otherwise to the business's own checkout page.
 - **Receipt verified:** the business completes the checkout as usual and reports order events as usual.
 
 ## 5. Failure cases (stable reason codes)
@@ -178,8 +178,13 @@ The binding works as follows:
 | `receipt_withdrawn` | 410 | The terms changed, or the authority was revoked | Ask for a new receipt |
 | `replayed` | 410 | The receipt, or another receipt for the same reservation, was already used | Do not commit a second time |
 | `agent_revoked` | 403 | The requester's authority was revoked | Do not commit |
-| `not_held` | 409 | The reservation was released, expired or committed | Do not commit |
+| `not_held` | 409 | The reservation is not held (released, expired, committed or `uncertain`), or a supplier has already verified it, so it can no longer be amended | Do not commit |
 | `amount_exceeds_authority` | 409 | The committed amount is above the held amount | Fix the amount |
+| `already_committed` | 409 | A different amount was already committed for this reservation | Reconcile |
+| `currency_not_allowed` | 422 | The terms' currency is not the budget's or reservation's currency | Do not commit |
+| `invalid_amount` | 422 | The amount is not a positive integer in minor units | Fix the client |
+| `not_uncertain` | 409 | Reconciliation of a reservation that is not `uncertain` | None |
+| `unknown_agent`, `unknown_budget`, `unknown_reservation` | 404 | No such requester, budget or reservation | Fix the client |
 
 ## 6. Security considerations
 

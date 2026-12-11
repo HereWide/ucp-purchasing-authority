@@ -1,21 +1,36 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://herewide.com/ucp/schemas/purchasing-authority/ucp-checkout-extension.json",
-  "title": "Experimental UCP checkout extension: purchasing authority (experimental vendor extension)",
-  "description": "NOT an approved UCP capability. Extends dev.ucp.shopping.checkout. The complete_checkout request carries the receipt; the business verifies it live before committing, and answers requires_escalation when it is missing or refused.",
-  "type": "object",
-  "properties": {
+  "name": "com.herewide.shopping.purchasing_authority",
+  "version": "2026-12-10",
+  "title": "Purchasing authority (experimental vendor extension)",
+  "description": "NOT an approved UCP capability. Written against UCP 2026-08-25. Extends dev.ucp.shopping.checkout: the complete request carries the receipt; the business verifies it live before committing, and answers with status requires_escalation when it is missing or refused.",
+  "$defs": {
     "purchasing_authority": {
       "type": "object",
       "required": ["receipt"],
-      "additionalProperties": false,
-      "properties": { "receipt": { "type": "string", "maxLength": 4096 } }
-    }
-  },
-  "$defs": {
+      "properties": {
+        "receipt": { "type": "string", "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$", "maxLength": 4096, "description": "Compact JWS authority receipt (typ purchasing-authority+jwt)." }
+      }
+    },
+    "dev.ucp.shopping.checkout": {
+      "title": "Checkout with purchasing authority",
+      "allOf": [
+        { "$ref": "https://ucp.dev/schemas/shopping/checkout.json" },
+        {
+          "type": "object",
+          "properties": {
+            "purchasing_authority": {
+              "$ref": "#/$defs/purchasing_authority",
+              "description": "Optional in the schema; a business whose config sets required: true refuses completion without it by answering requires_escalation.",
+              "ucp_request": { "create": "omit", "update": "omit", "complete": "optional" }
+            }
+          }
+        }
+      ]
+    },
     "capability_config": {
       "type": "object",
-      "additionalProperties": false,
       "properties": {
         "required": { "type": "boolean", "default": false },
         "accepted_issuers": { "type": "array", "items": { "type": "string", "format": "uri" }, "maxItems": 50 }

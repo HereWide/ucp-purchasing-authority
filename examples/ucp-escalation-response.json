@@ -1,5 +1,5 @@
 {
-  "_comment": "Business response when the receipt is missing or refused: the checkout stays open, waiting for the buying organisation.",
+  "_comment": "Abridged (UCP 2026-08-25): only the fields this extension affects. Business response when the receipt is missing or refused: the checkout stays open, waiting for the buying organisation.",
   "id": "chk_4471",
   "status": "requires_escalation",
   "messages": [{ "type": "error", "code": "approval_pending", "content": "Purchasing authority from the buying organisation is required before this order can be placed.", "severity": "requires_buyer_review" }],
