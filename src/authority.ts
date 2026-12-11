@@ -130,12 +130,14 @@ export class Authority {
 
   /** A material change: new terms version, every outstanding receipt withdrawn, budget re-checked for the difference. */
   async amendTerms(reservationId: string, terms: Terms): Promise<{ termsVersion: number }> {
+    if (!Number.isSafeInteger(terms.amountMinor) || terms.amountMinor <= 0) throw new AuthorityError('invalid_amount', 422);
     return this.tx(async (c) => {
-      const r = await c.query<{ budget_id: string; amount_minor: string; state: string; currency: string; agent_id: string }>(
-        'select budget_id, amount_minor::text, state, currency, agent_id from reservations where id = $1 for update', [reservationId]);
+      const r = await c.query<{ budget_id: string; amount_minor: string; state: string; currency: string; agent_id: string; verified: boolean }>(
+        'select budget_id, amount_minor::text, state, currency, agent_id, verified_at is not null as verified from reservations where id = $1 for update', [reservationId]);
       if (r.rowCount === 0) throw new AuthorityError('unknown_reservation', 404);
       const row = r.rows[0]!;
-      if (row.state !== 'held') throw new AuthorityError('not_held', 409);
+      // Once a supplier has verified the hold it may already have committed on those terms: report the outcome instead.
+      if (row.state !== 'held' || row.verified) throw new AuthorityError('not_held', 409);
       if (terms.currency !== row.currency) throw new AuthorityError('currency_not_allowed', 422);
       const delta = BigInt(terms.amountMinor) - BigInt(row.amount_minor);
       await c.query('select 1 from budgets where id = $1 for update', [row.budget_id]);
@@ -146,7 +148,7 @@ export class Authority {
         throw e;
       }
       const v = await c.query<{ terms_version: number }>(
-        'update reservations set amount_minor = $2, terms_sha256 = $3, terms_version = terms_version + 1, verified_at = null where id = $1 returning terms_version',
+        'update reservations set amount_minor = $2, terms_sha256 = $3, terms_version = terms_version + 1 where id = $1 returning terms_version',
         [reservationId, terms.amountMinor, termsHash(terms)]);
       await c.query('update receipts set withdrawn_at = now() where reservation_id = $1 and consumed_at is null and withdrawn_at is null', [reservationId]);
       await Authority.event(c, 'terms_changed', reservationId, row.agent_id, { amountMinor: terms.amountMinor });
@@ -224,6 +226,8 @@ export class Authority {
       const res = r.rows[0]!;
       if (agent.rows[0]?.status !== 'active') throw new AuthorityError('agent_revoked', 403);
       if (res.state !== 'held' || !res.live) throw new AuthorityError('not_held', 409);
+      // One reservation authorises one commitment: once a supplier has verified it, no other receipt for it verifies.
+      if (res.verified) throw new AuthorityError('replayed', 410);
       if (res.terms_version !== receipt.terms_version || res.terms_sha256 !== input.termsSha256) throw new AuthorityError('terms_mismatch', 409);
       await c.query('update receipts set consumed_at = now() where jti = $1', [jti]);
       await c.query('update reservations set verified_at = now() where id = $1', [reservationId]);
@@ -232,19 +236,28 @@ export class Authority {
     });
   }
 
-  /** The agent reports the outcome. `uncertain` when it cannot know (a timeout after the merchant was asked to commit). */
+  /**
+   * The agent reports the outcome. `uncertain` when it cannot know (a timeout after the merchant was asked to commit).
+   * An uncertain hold cannot be settled here: releasing it would let the agent try again. Only `reconcile` settles it.
+   */
   async report(reservationId: string, outcome: { kind: 'committed'; amountMinor: number } | { kind: 'failed' } | { kind: 'uncertain' }): Promise<string> {
+    return this.settle(reservationId, outcome, false);
+  }
+
+  private async settle(reservationId: string, outcome: { kind: 'committed'; amountMinor: number } | { kind: 'failed' } | { kind: 'uncertain' }, reconciling: boolean): Promise<string> {
     return this.tx(async (c) => {
       const r = await c.query<{ state: string; budget_id: string; amount_minor: string; agent_id: string; committed_minor: string | null }>(
         'select state, budget_id, amount_minor::text, agent_id, committed_minor::text from reservations where id = $1 for update', [reservationId]);
       if (r.rowCount === 0) throw new AuthorityError('unknown_reservation', 404);
       const row = r.rows[0]!;
+      if (reconciling && row.state !== 'uncertain') throw new AuthorityError('not_uncertain', 409);
+      const settleable = reconciling ? 'uncertain' : 'held';
       if (outcome.kind === 'committed') {
         if (row.state === 'committed') {
           if (row.committed_minor === String(outcome.amountMinor)) return 'committed'; // idempotent repeat
           throw new AuthorityError('already_committed', 409);
         }
-        if (row.state !== 'held' && row.state !== 'uncertain') throw new AuthorityError('not_held', 409);
+        if (row.state !== settleable) throw new AuthorityError('not_held', 409);
         if (!Number.isSafeInteger(outcome.amountMinor) || outcome.amountMinor <= 0 || BigInt(outcome.amountMinor) > BigInt(row.amount_minor)) throw new AuthorityError('amount_exceeds_authority', 409);
         await c.query('select 1 from budgets where id = $1 for update', [row.budget_id]);
         await c.query('update budgets set held_minor = held_minor - $2, committed_minor = committed_minor + $3 where id = $1', [row.budget_id, row.amount_minor, outcome.amountMinor]);
@@ -258,7 +271,7 @@ export class Authority {
         await Authority.event(c, 'uncertain', reservationId, row.agent_id);
         return 'uncertain';
       }
-      if (row.state !== 'held' && row.state !== 'uncertain') throw new AuthorityError('not_held', 409);
+      if (row.state !== settleable) throw new AuthorityError('not_held', 409);
       await this.releaseHeld(c, reservationId, row.budget_id, row.amount_minor, 'released');
       await Authority.event(c, 'released', reservationId, row.agent_id);
       return 'released';
@@ -320,8 +333,6 @@ export class Authority {
 
   /** A person, with evidence from the merchant, resolves an uncertain hold. Never an automatic retry. */
   async reconcile(reservationId: string, outcome: { kind: 'committed'; amountMinor: number } | { kind: 'released' }): Promise<string> {
-    const r = await this.pool.query<{ state: string }>('select state from reservations where id = $1', [reservationId]);
-    if (r.rows[0]?.state !== 'uncertain') throw new AuthorityError('not_uncertain', 409);
-    return this.report(reservationId, outcome.kind === 'committed' ? outcome : { kind: 'failed' });
+    return this.settle(reservationId, outcome.kind === 'committed' ? outcome : { kind: 'failed' }, true);
   }
 }
