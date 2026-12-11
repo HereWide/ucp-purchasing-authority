@@ -203,27 +203,32 @@ export class Authority {
     if (payload.terms_sha256 !== input.termsSha256) throw new AuthorityError('terms_mismatch', 409);
     const jti = String(payload.jti);
     return this.tx(async (c) => {
-      const rc = await c.query<{ reservation_id: string; audience: string; terms_version: number; consumed: boolean; withdrawn: boolean; expired: boolean }>(
-        `select reservation_id, audience, terms_version, consumed_at is not null as consumed, withdrawn_at is not null as withdrawn,
+      // Lock order everywhere: requester, then reservation, then budget, then receipts. Find the rows first without locks
+      // (reservation and requester of a receipt never change), then lock in that order, then re-read what matters.
+      const owner = await c.query<{ reservation_id: string; agent_id: string }>(
+        'select rc.reservation_id, r.agent_id from receipts rc join reservations r on r.id = rc.reservation_id where rc.jti = $1', [jti]);
+      if (owner.rowCount === 0) throw new AuthorityError('invalid_signature', 403);
+      const { reservation_id: reservationId, agent_id: agentId } = owner.rows[0]!;
+      const agent = await c.query<{ status: string }>('select status from agents where id = $1 for share', [agentId]);
+      const r = await c.query<{ state: string; terms_sha256: string; terms_version: number; amount_minor: string; currency: string; live: boolean; verified: boolean }>(
+        `select r.state, r.terms_sha256, r.terms_version, r.amount_minor::text, r.currency, r.expires_at > now() as live, r.verified_at is not null as verified
+           from reservations r where r.id = $1 for update`, [reservationId]);
+      const rc = await c.query<{ audience: string; terms_version: number; consumed: boolean; withdrawn: boolean; expired: boolean }>(
+        `select audience, terms_version, consumed_at is not null as consumed, withdrawn_at is not null as withdrawn,
                 expires_at < now() - interval '5 seconds' as expired from receipts where jti = $1 for update`, [jti]);
-      if (rc.rowCount === 0) throw new AuthorityError('invalid_signature', 403);
       const receipt = rc.rows[0]!;
       if (receipt.consumed) throw new AuthorityError('replayed', 410);
       if (receipt.withdrawn) throw new AuthorityError('receipt_withdrawn', 410);
       if (receipt.expired) throw new AuthorityError('receipt_expired', 410);
       if (receipt.audience !== input.merchant) throw new AuthorityError('wrong_audience', 403);
-      const r = await c.query<{ state: string; terms_sha256: string; terms_version: number; agent_id: string; amount_minor: string; currency: string; live: boolean }>(
-        `select r.state, r.terms_sha256, r.terms_version, r.agent_id, r.amount_minor::text, r.currency, r.expires_at > now() as live
-           from reservations r where r.id = $1 for update`, [receipt.reservation_id]);
       const res = r.rows[0]!;
-      const agent = await c.query<{ status: string }>('select status from agents where id = $1 for share', [res.agent_id]);
       if (agent.rows[0]?.status !== 'active') throw new AuthorityError('agent_revoked', 403);
       if (res.state !== 'held' || !res.live) throw new AuthorityError('not_held', 409);
       if (res.terms_version !== receipt.terms_version || res.terms_sha256 !== input.termsSha256) throw new AuthorityError('terms_mismatch', 409);
       await c.query('update receipts set consumed_at = now() where jti = $1', [jti]);
-      await c.query('update reservations set verified_at = now() where id = $1', [receipt.reservation_id]);
-      await Authority.event(c, 'verified', receipt.reservation_id, res.agent_id, { merchant: input.merchant });
-      return { reservationId: receipt.reservation_id, amountMinor: Number(res.amount_minor), currency: res.currency };
+      await c.query('update reservations set verified_at = now() where id = $1', [reservationId]);
+      await Authority.event(c, 'verified', reservationId, agentId, { merchant: input.merchant });
+      return { reservationId, amountMinor: Number(res.amount_minor), currency: res.currency };
     });
   }
 
@@ -260,6 +265,11 @@ export class Authority {
     });
   }
 
+  /** Several budgets in one transaction are always locked in id order, so two such transactions cannot deadlock. */
+  private static async lockBudgets(c: pg.PoolClient, ids: string[]) {
+    if (ids.length > 0) await c.query('select 1 from budgets where id = any($1::text[]) order by id for update', [[...new Set(ids)]]);
+  }
+
   private async releaseHeld(c: pg.PoolClient, reservationId: string, budgetId: string, amount: string, to: 'released' | 'expired') {
     await c.query('select 1 from budgets where id = $1 for update', [budgetId]);
     await c.query('update budgets set held_minor = held_minor - $2 where id = $1', [budgetId, amount]);
@@ -274,6 +284,7 @@ export class Authority {
         `select id, budget_id, amount_minor::text, agent_id from reservations
           where state = 'held' and expires_at <= now() and verified_at is null
           order by expires_at limit $1 for update skip locked`, [limit]);
+      await Authority.lockBudgets(c, due.rows.map((r) => r.budget_id));
       for (const r of due.rows) {
         await this.releaseHeld(c, r.id, r.budget_id, r.amount_minor, 'expired');
         await Authority.event(c, 'expired', r.id, r.agent_id);
@@ -287,7 +298,8 @@ export class Authority {
     return this.tx(async (c) => {
       await c.query(`update agents set status = 'revoked' where id = $1`, [agentId]); // exclusive row lock
       const held = await c.query<{ id: string; budget_id: string; amount_minor: string; verified: boolean }>(
-        `select id, budget_id, amount_minor::text, verified_at is not null as verified from reservations where agent_id = $1 and state = 'held' for update`, [agentId]);
+        `select id, budget_id, amount_minor::text, verified_at is not null as verified from reservations where agent_id = $1 and state = 'held' order by id for update`, [agentId]);
+      await Authority.lockBudgets(c, held.rows.filter((r) => !r.verified).map((r) => r.budget_id));
       let released = 0;
       let uncertain = 0;
       for (const r of held.rows) {
