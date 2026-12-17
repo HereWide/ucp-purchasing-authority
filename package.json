@@ -18,7 +18,7 @@
     "node": ">=23.6"
   },
   "scripts": {
-    "test": "node --test --test-concurrency=1 test/",
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.ts\"",
     "test:schemas": "node --test test/schemas.test.ts"
   },
   "dependencies": {
